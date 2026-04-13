@@ -1,0 +1,350 @@
+import tkinter as tk
+from tkinter import messagebox
+
+TOTAL_ROUNDS = 3
+TURNS_PER_ROUND = 10
+
+
+class Player:
+    def __init__(self, name):
+        self.name = name
+        self.wealth = 0
+        self.trust = 0
+        self.history = []
+
+
+class TrustGame:
+
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Trust Protocol")
+        self.history_log = []
+        self.main_menu()
+
+    # ================= UTILS =================
+
+    def get_color(self, action):
+        if action in ("Cooperate", "SC"):
+            return "green"
+        elif action in ("Betray", "SB"):
+            return "red"
+        elif action == "Signal":
+            return "blue"
+        return "gray"
+
+    def clear_screen(self):
+        for widget in self.root.winfo_children():
+            widget.destroy()
+
+    # ================= MAIN MENU =================
+
+    def main_menu(self):
+        self.clear_screen()
+
+        tk.Label(self.root, text="TRUST PROTOCOL", font=("Arial", 24)).pack(pady=20)
+
+        tk.Button(self.root, text="Bắt đầu chiến đấu", width=25,
+                  command=self.start_game).pack(pady=10)
+
+        tk.Button(self.root, text="Lịch sử trò chơi", width=25,
+                  command=self.show_history).pack(pady=10)
+
+        tk.Button(self.root, text="Cách chơi", width=25,
+                  command=self.show_rules).pack(pady=10)
+
+    # ================= RULES =================
+
+    def show_rules(self):
+        rules_window = tk.Toplevel(self.root)
+        rules_window.title("Cách chơi")
+
+        text = tk.Text(rules_window, width=80, height=40, wrap="word")
+        text.pack(padx=10, pady=10)
+
+        rules_text = """
+===== HƯỚNG DẪN CHƠI TRUST PROTOCOL =====
+
+- 3 vòng, mỗi vòng 10 lượt (tổng 30 lượt)
+- Điểm được giữ xuyên suốt 3 vòng
+
+LỰA CHỌN:
+
+[C] Cooperate vs [C] Cooperate:
+    Bạn: +2 Wealth, +2 Trust
+    Đối thủ: +2 Wealth, +2 Trust
+
+[B] Betray vs [C] Cooperate:
+    Bạn: +5 Wealth, -3 Trust
+    Đối thủ: -4 Wealth, +1 Trust
+
+[B] Betray vs [B] Betray:
+    Bạn: -2 Wealth, -1 Trust
+    Đối thủ: -2 Wealth, -1 Trust
+
+[S] Signal vs [C] Cooperate:
+    Bạn: -1 Wealth, +1 Trust
+    Đối thủ: +2 Wealth, +1 Trust
+
+[S] Signal vs [B] Betray:
+    Bạn: -1 Wealth, +1 Trust
+    Đối thủ: +2 Wealth, -1 Trust
+
+[S] Signal vs [S] Signal:
+    Bạn: -1 Wealth, +2 Trust
+    Đối thủ: -1 Wealth, +2 Trust
+
+[SC] Signal+Cooperate vs [C] Cooperate:
+    Bạn: +3 Wealth, +3 Trust
+    Đối thủ: +2 Wealth, +2 Trust
+
+[SC] Signal+Cooperate vs [B] Betray:
+    Bạn: -2 Wealth, +3 Trust
+    Đối thủ: +5 Wealth, -3 Trust
+
+[SC] Signal+Cooperate vs [S] Signal:
+    Bạn: +3 Wealth, +2 Trust
+    Đối thủ: -1 Wealth, +1 Trust
+
+[SB] Signal+Betray vs [C] Cooperate:
+    Bạn: +4 Wealth, -3 Trust
+    Đối thủ: -3 Wealth, +1 Trust
+
+[SB] Signal+Betray vs [B] Betray:
+    Bạn: -2 Wealth, -3 Trust
+    Đối thủ: -2 Wealth, -2 Trust
+
+[SB] Signal+Betray vs [S] Signal:
+    Bạn: -1 Wealth, -2 Trust
+    Đối thủ: -1 Wealth, +1 Trust
+
+MÀU:
+Xanh lá = Cooperate / Signal+Cooperate
+Đỏ = Betray / Signal+Betray
+Xanh dương = Signal
+"""
+
+        text.insert(tk.END, rules_text)
+        text.config(state="disabled")
+
+    # ================= HISTORY =================
+
+    def show_history(self):
+        history_window = tk.Toplevel(self.root)
+        history_window.title("Lịch sử trò chơi")
+
+        text = tk.Text(history_window, width=80, height=30)
+        text.pack()
+
+        if not self.history_log:
+            text.insert(tk.END, "Chưa có lịch sử.\n")
+        else:
+            for entry in self.history_log:
+                text.insert(tk.END, entry + "\n")
+
+    # ================= GAME =================
+
+    def start_game(self):
+        self.clear_screen()
+
+        self.p1 = Player("Player 1")
+        self.p2 = Player("Player 2")
+
+        self.current_round = 1
+        self.current_turn = 1
+
+        self.status_label = tk.Label(self.root, font=("Arial", 14))
+        self.status_label.pack(pady=10)
+
+        self.score_label = tk.Label(self.root, font=("Arial", 12))
+        self.score_label.pack(pady=5)
+
+        self.result_label = tk.Label(self.root, font=("Arial", 12))
+        self.result_label.pack(pady=5)
+
+        self.create_history_board()
+
+        self.button_frame = tk.Frame(self.root)
+        self.button_frame.pack(pady=10)
+
+        self.action1 = None
+        self.action2 = None
+
+        self.create_action_buttons()
+        self.update_status()
+        self.update_score()
+
+    def create_history_board(self):
+        self.board_frame = tk.Frame(self.root)
+        self.board_frame.pack(pady=15)
+
+        tk.Label(self.board_frame, text="Player 1 History").grid(row=0, column=0, columnspan=10)
+        self.p1_circles = []
+
+        for i in range(10):
+            canvas = tk.Canvas(self.board_frame, width=30, height=30)
+            canvas.grid(row=1, column=i, padx=3)
+            circle = canvas.create_oval(5, 5, 25, 25, fill="gray")
+            self.p1_circles.append((canvas, circle))
+
+        tk.Label(self.board_frame, text="Player 2 History").grid(row=2, column=0, columnspan=10)
+        self.p2_circles = []
+
+        for i in range(10):
+            canvas = tk.Canvas(self.board_frame, width=30, height=30)
+            canvas.grid(row=3, column=i, padx=3)
+            circle = canvas.create_oval(5, 5, 25, 25, fill="gray")
+            self.p2_circles.append((canvas, circle))
+
+    def create_action_buttons(self):
+        tk.Label(self.button_frame, text="Player 1").grid(row=0, column=0, columnspan=5)
+
+        tk.Button(self.button_frame, text="Cooperate", bg="green", fg="white",
+                  command=lambda: self.choose_action(1, "Cooperate")).grid(row=1, column=0, padx=4)
+
+        tk.Button(self.button_frame, text="Betray", bg="red", fg="white",
+                  command=lambda: self.choose_action(1, "Betray")).grid(row=1, column=1, padx=4)
+
+        tk.Button(self.button_frame, text="Signal", bg="blue", fg="white",
+                  command=lambda: self.choose_action(1, "Signal")).grid(row=1, column=2, padx=4)
+
+        tk.Button(self.button_frame, text="Signal+Cooperate", bg="teal", fg="white",
+                  command=lambda: self.choose_action(1, "SC")).grid(row=1, column=3, padx=4)
+
+        tk.Button(self.button_frame, text="Signal+Betray", bg="orange", fg="white",
+                  command=lambda: self.choose_action(1, "SB")).grid(row=1, column=4, padx=4)
+
+        tk.Label(self.button_frame, text="Player 2").grid(row=2, column=0, columnspan=5)
+
+        tk.Button(self.button_frame, text="Cooperate", bg="green", fg="white",
+                  command=lambda: self.choose_action(2, "Cooperate")).grid(row=3, column=0, padx=4)
+
+        tk.Button(self.button_frame, text="Betray", bg="red", fg="white",
+                  command=lambda: self.choose_action(2, "Betray")).grid(row=3, column=1, padx=4)
+
+        tk.Button(self.button_frame, text="Signal", bg="blue", fg="white",
+                  command=lambda: self.choose_action(2, "Signal")).grid(row=3, column=2, padx=4)
+
+        tk.Button(self.button_frame, text="Signal+Cooperate", bg="teal", fg="white",
+                  command=lambda: self.choose_action(2, "SC")).grid(row=3, column=3, padx=4)
+
+        tk.Button(self.button_frame, text="Signal+Betray", bg="orange", fg="white",
+                  command=lambda: self.choose_action(2, "SB")).grid(row=3, column=4, padx=4)
+
+    def choose_action(self, player, action):
+        if player == 1:
+            self.action1 = action
+        else:
+            self.action2 = action
+
+        if self.action1 and self.action2:
+            self.resolve_turn()
+
+    def apply_outcome(self, p, dw, dt):
+        """Apply delta wealth and delta trust to a player."""
+        p.wealth += dw
+        p.trust += dt
+
+    def resolve_turn(self):
+        a1 = self.action1
+        a2 = self.action2
+
+        # Lookup table: (action_you, action_opponent) -> (dWealth_you, dTrust_you, dWealth_opp, dTrust_opp)
+        outcomes = {
+            ("Cooperate", "Cooperate"): ( 2,  2,  2,  2),
+            ("Cooperate", "Betray"):    (-4,  1,  5, -3),  # mirror of B vs C
+            ("Cooperate", "Signal"):    ( 2,  1, -1,  1),  # mirror of S vs C
+            ("Cooperate", "SC"):        ( 2,  2,  3,  3),  # mirror of SC vs C
+            ("Cooperate", "SB"):        (-3,  1,  4, -3),  # mirror of SB vs C
+
+            ("Betray",    "Cooperate"): ( 5, -3, -4,  1),
+            ("Betray",    "Betray"):    (-2, -1, -2, -1),
+            ("Betray",    "Signal"):    ( 2, -1, -1,  1),  # mirror of S vs B
+            ("Betray",    "SC"):        ( 5, -3, -2,  3),  # mirror of SC vs B
+            ("Betray",    "SB"):        (-2, -2, -2, -3),  # mirror of SB vs B
+
+            ("Signal",    "Cooperate"): (-1,  1,  2,  1),
+            ("Signal",    "Betray"):    (-1,  1,  2, -1),
+            ("Signal",    "Signal"):    (-1,  2, -1,  2),
+            ("Signal",    "SC"):        (-1,  1,  3,  2),  # mirror of SC vs S
+            ("Signal",    "SB"):        (-1,  1, -1, -2),  # mirror of SB vs S
+
+            ("SC",        "Cooperate"): ( 3,  3,  2,  2),
+            ("SC",        "Betray"):    (-2,  3,  5, -3),
+            ("SC",        "Signal"):    ( 3,  2, -1,  1),
+            ("SC",        "SC"):        ( 3,  3,  3,  3),  # both SC: treat as mutual cooperate bonus
+            ("SC",        "SB"):        (-2,  3,  4, -3),  # mirror of SB vs SC
+
+            ("SB",        "Cooperate"): ( 4, -3, -3,  1),
+            ("SB",        "Betray"):    (-2, -3, -2, -2),
+            ("SB",        "Signal"):    (-1, -2, -1,  1),
+            ("SB",        "SC"):        ( 4, -3, -2,  3),  # mirror of SC vs SB
+            ("SB",        "SB"):        (-2, -3, -2, -3),  # both SB
+        }
+
+        key = (a1, a2)
+        if key in outcomes:
+            dw1, dt1, dw2, dt2 = outcomes[key]
+        else:
+            dw1 = dt1 = dw2 = dt2 = 0
+
+        self.apply_outcome(self.p1, dw1, dt1)
+        self.apply_outcome(self.p2, dw2, dt2)
+
+        idx = self.current_turn - 1
+        self.p1_circles[idx][0].itemconfig(self.p1_circles[idx][1], fill=self.get_color(a1))
+        self.p2_circles[idx][0].itemconfig(self.p2_circles[idx][1], fill=self.get_color(a2))
+
+        self.history_log.append(
+            f"Round {self.current_round} - Turn {self.current_turn}: "
+            f"P1={a1}, P2={a2} | "
+            f"P1 Wealth:{self.p1.wealth} Trust:{self.p1.trust} | "
+            f"P2 Wealth:{self.p2.wealth} Trust:{self.p2.trust}"
+        )
+
+        self.current_turn += 1
+        self.action1 = None
+        self.action2 = None
+
+        self.update_score()
+
+        if self.current_turn > TURNS_PER_ROUND:
+            self.current_round += 1
+            self.current_turn = 1
+
+            for canvas, circle in self.p1_circles:
+                canvas.itemconfig(circle, fill="gray")
+            for canvas, circle in self.p2_circles:
+                canvas.itemconfig(circle, fill="gray")
+
+            if self.current_round > TOTAL_ROUNDS:
+                self.end_game()
+
+        self.update_status()
+
+    def update_status(self):
+        self.status_label.config(
+            text=f"Round {self.current_round}/{TOTAL_ROUNDS} - Turn {self.current_turn}/{TURNS_PER_ROUND}"
+        )
+
+    def update_score(self):
+        self.score_label.config(
+            text=f"P1 Wealth: {self.p1.wealth} | Trust: {self.p1.trust}     "
+                 f"P2 Wealth: {self.p2.wealth} | Trust: {self.p2.trust}"
+        )
+
+    def end_game(self):
+        if self.p1.wealth > self.p2.wealth:
+            winner = "Player 1 thắng!"
+        elif self.p2.wealth > self.p1.wealth:
+            winner = "Player 2 thắng!"
+        else:
+            winner = "Hòa!"
+
+        messagebox.showinfo("Kết thúc game", winner)
+        self.main_menu()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    game = TrustGame(root)
+    root.mainloop()
